@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tison - তিষণ</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --danger: #e74c3c; --success: #2ecc71; }
+        body { 
+            background: #f4f7f6; 
+            font-family: 'Segoe UI', sans-serif; 
+            padding-bottom: 80px; 
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+        }
+        .navbar { background: #00543f; color: white; padding: 10px 15px; display: flex; align-items: center; justify-content: space-between; position: relative; }
+        .nav-brand-centered { position: absolute; left: 50%; transform: translateX(-50%); font-weight: bold; font-size: 1.2rem; }
+        .nav-right-icons { display: flex; align-items: center; gap: 15px; z-index: 5; }
+        
+        .page-section { 
+            display: none; 
+            padding: 15px; 
+            animation: fadeIn 0.3s ease;
+            height: auto;
+            min-height: 100vh;
+        }
+        .active-section { display: block; }
+        
+        .low-stock-alert { background: #ffebeb !important; border-left: 5px solid var(--danger) !important; color: #b71c1c; margin-bottom: 10px; padding: 12px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .stock-badge { background: var(--danger); color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.85rem; }
+        .card { border-radius: 12px; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .p-img-circle { width: 45px; height: 45px; object-fit: cover; border-radius: 50%; border: 2px solid #fff; margin-right: 12px; }
+        .cart-float-btn { position: fixed; bottom: 25px; right: 25px; width: 60px; height: 60px; background: var(--accent); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 5px 15px rgba(0,0,0,0.3); border: none; z-index: 1050; }
+        .cart-badge { position: absolute; top: 0; right: 0; background: var(--danger); font-size: 11px; padding: 3px 6px; border-radius: 50%; border: 2px solid white; }
+        
+        #scanner-container {
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto 15px auto;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            background: #000;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .cart-item-card {
+            background: #fff;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid var(--accent);
+            position: relative;
+        }
+
+        #cart-items-list.grid-view {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        #cart-items-list.grid-view .cart-item-card {
+            display: flex;
+            flex-direction: column;
+            border-left: none;
+            border-top: 4px solid var(--accent);
+            text-align: center;
+            padding: 10px 5px;
+        }
+        #cart-items-list.grid-view .p-img-circle {
+            margin: 0 auto 10px auto;
+            width: 60px;
+            height: 60px;
+        }
+        #cart-items-list.grid-view .input-group { width: 100% !important; }
+        
+        .view-toggle-btn {
+            background: #eee;
+            border: 1px solid #ddd;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+        }
+        .view-toggle-btn.active {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+
+        /* Qty Button Styles */
+        .qty-btn {
+            padding: 2px 8px;
+            font-weight: bold;
+            border: 1px solid #ddd;
+            background: #f8f9fa;
+            cursor: pointer;
+        }
+        .qty-btn:active { background: #e2e6ea; }
+
+        @media (max-width: 576px) {
+            .modal-dialog-fullscreen-sm-down { max-width: 100%; margin: 0; height: 100%; }
+            .modal-dialog-fullscreen-sm-down .modal-content { height: 100%; border-radius: 0; border: none; }
+            .modal-dialog-fullscreen-sm-down .modal-body { overflow-y: auto; }
+            #cart-p-select { height: 70vh !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar sticky-top">
+        <button class="btn text-white p-0" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" style="z-index: 5;"><i class="fas fa-bars fa-lg"></i></button>
+        <div class="nav-brand-centered">Tison - তিষণ</div>
+        <div class="nav-right-icons">
+            <span id="user-display" class="badge bg-light text-dark d-none"></span>
+            <i id="status-icon" class="fas fa-circle" style="color: var(--danger); font-size: 0.7rem;"></i>
+            <i class="fas fa-camera fa-lg" onclick="openScanner()" style="cursor: pointer;"></i>
+        </div>
+    </nav>
+
+    <button class="cart-float-btn" onclick="showPage('full-cart')">
+        <i class="fas fa-shopping-cart fa-lg"></i>
+        <span class="cart-badge" id="cart-count">0</span>
+    </button>
+
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+        <div class="offcanvas-header bg-dark text-white"><h5>Menu</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button></div>
+        <div class="offcanvas-body p-0">
+            <div class="list-group list-group-flush">
+                <a href="#" class="list-group-item list-group-item-action py-3 admin-only" onclick="showPage('dashboard')"><i class="fas fa-home me-2 text-primary"></i> Dashboard</a>
+                <a href="#" class="list-group-item list-group-item-action py-3 admin-only" onclick="resetAddProductForm(); showPage('add-product')"><i class="fas fa-plus-circle me-2 text-success"></i> Add Product</a>
+                <a href="#" class="list-group-item list-group-item-action py-3" onclick="showPage('inventory')"><i class="fas fa-boxes me-2 text-warning"></i> Inventory</a>
+                <a href="#" class="list-group-item list-group-item-action py-3" onclick="showPage('full-cart')"><i class="fas fa-shopping-basket me-2 text-info"></i> Cart Page</a>
+                <a href="#" class="list-group-item list-group-item-action py-3 admin-only" onclick="showPage('sales-history')"><i class="fas fa-history me-2 text-danger"></i> Sales History</a>
+                <hr>
+                <div class="px-3"><button class="btn btn-dark w-100" id="staff-toggle-btn" onclick="toggleStaffMode()">Switch to Staff Mode</button></div>
+            </div>
+        </div>
+    </div>
+
+    <main class="container-fluid mt-3">
+        <section id="dashboard" class="page-section active-section admin-only">
+            <div class="card p-3 mb-3 shadow-sm">
+                <div class="row g-2">
+                    <div class="col-6"><input type="date" id="dash-start-date" class="form-control form-control-sm" onchange="updateDashboard()"></div>
+                    <div class="col-6"><input type="date" id="dash-end-date" class="form-control form-control-sm" onchange="updateDashboard()"></div>
+                </div>
+            </div>
+            <div class="row g-2 mb-3">
+                <div class="col-6"><div class="card p-3 text-center bg-white border-bottom border-4 border-primary"><span class="small d-block mb-1">Today Sales</span><h4 id="dash-sales" class="fw-bold m-0">৳0</h4></div></div>
+                <div class="col-6"><div class="card p-3 text-center bg-white border-bottom border-4 border-danger"><span>Low Stock</span><h4 id="dash-low" class="fw-bold m-0">0</h4></div></div>
+                <div class="col-6"><div class="card p-3 text-center bg-white border-bottom border-4 border-success"><div class="d-flex justify-content-center align-items-center gap-2 mb-1"><span class="small">Lifetime Sales</span><i class="fas fa-eye-slash small text-muted" onclick="toggleVisibility('dash-lifetime')" id="eye-dash-lifetime"></i></div><h4 id="dash-lifetime" class="fw-bold m-0" data-value="0">৳****</h4></div></div>
+                <div class="col-6"><div class="card p-3 text-center bg-white border-bottom border-4 border-warning"><div class="d-flex justify-content-center align-items-center gap-2 mb-1"><span class="small">Total Profit</span><i class="fas fa-eye-slash small text-muted" onclick="toggleVisibility('dash-profit')" id="eye-dash-profit"></i></div><h4 id="dash-profit" class="fw-bold m-0" data-value="0">৳****</h4></div></div>
+            </div>
+            <div class="card p-3 shadow-sm"><h6 class="fw-bold mb-3">🚨Stock Alerts</h6><div id="stock-alert-list"></div></div>
+        </section>
+
+        <section id="inventory" class="page-section">
+            <div class="card p-3 mb-3 bg-primary text-white shadow-sm border-0">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div id="stock-value-wrapper"><span class="small opacity-75">Total Stock Value</span><h5 id="total-stock-value" class="fw-bold m-0">৳0</h5></div>
+                    <div class="admin-only d-flex gap-2">
+                        <input type="file" id="import-excel" hidden accept=".xlsx, .xls" onchange="importFromExcel(this)">
+                        <button class="btn btn-light btn-sm rounded-pill px-3" onclick="document.getElementById('import-excel').click()">Import</button>
+                        <button class="btn btn-outline-light btn-sm rounded-pill px-3" onclick="exportInventory()"><i class="fas fa-file-export"></i></button>
+                    </div>
+                </div>
+            </div>
+            <input type="text" class="form-control mb-3" placeholder="Search products..." onkeyup="renderInventory(this.value)">
+            <div id="inv-container"></div>
+        </section>
+
+        <section id="add-product" class="page-section admin-only">
+            <div class="card p-3 shadow-sm">
+                <h6 class="fw-bold mb-3">Manage Product</h6>
+                <input type="text" id="p-name" class="form-control mb-2" placeholder="Product Name">
+                <input type="text" id="p-variation" class="form-control mb-2" placeholder="Variation">
+                <input type="text" id="p-barcode" class="form-control mb-2" placeholder="Barcode" readonly>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="small fw-bold">Buying Price</label><input type="number" id="p-buy" class="form-control" oninput="calculateSellingPrice(this.value)"></div>
+                    <div class="col-6"><label class="small fw-bold">Selling Price</label><input type="number" id="p-sell" class="form-control"></div>
+                </div>
+                <label class="small fw-bold">Current Stock</label>
+                <input type="number" id="p-qty" class="form-control mb-3">
+                <label class="small fw-bold">Product Image</label>
+                <input type="file" id="p-image" class="form-control mb-3" accept="image/*">
+                <button id="p-save-btn" class="btn btn-primary w-100 fw-bold py-2" onclick="saveToCloud()">SAVE PRODUCT</button>
+            </div>
+        </section>
+
+        <section id="full-cart" class="page-section">
+            <div id="scanner-container" style="display:none; margin-bottom:15px;">
+                <div id="reader" style="width: 100%;"></div>
+                <button class="btn btn-danger w-100 btn-sm rounded-0" onclick="closeScanner()">Close Camera</button>
+            </div>
+            <div class="card p-3 mb-3 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="m-0">Checkout</h6>
+                    <div class="d-flex gap-2">
+                        <div class="btn-group">
+                            <button id="btn-list" class="view-toggle-btn" onclick="setCartView('list')"><i class="fas fa-list"></i></button>
+                            <button id="btn-grid" class="view-toggle-btn active" onclick="setCartView('grid')"><i class="fas fa-th-large"></i></button>
+                        </div>
+                        <button class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#quickAddModal">Add Item</button>
+                    </div>
+                </div>
+                <div id="cart-items-list" class="grid-view"></div>
+                <div class="bg-light p-3 rounded mt-3 shadow-sm">
+                    <div class="d-flex justify-content-between small"><span>Subtotal:</span><span id="cart-subtotal">৳0</span></div>
+                    <div class="d-flex justify-content-between align-items-center mt-2 small"><span>Discount:</span><input type="number" id="cart-discount" class="form-control form-control-sm w-25" value="0" oninput="updateCartUI()"></div>
+                    <hr><div class="d-flex justify-content-between h5 fw-bold"><span>Total:</span><span id="cart-total">৳0</span></div>
+                    <div class="row g-2 mt-2">
+                        <div class="col-6"><label class="small text-muted">Cash In</label><input type="number" id="received-amt" class="form-control" oninput="updateCartUI()"></div>
+                        <div class="col-6 text-end"><label class="small text-muted">Change</label><br><b id="change-amt">৳0</b></div>
+                    </div>
+                    <button class="btn btn-success w-100 mt-3 fw-bold" onclick="finalizeSale()">CONFIRM SALE</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="sales-history" class="page-section admin-only">
+            <div class="card p-3 mb-3 shadow-sm">
+                <div class="row g-2">
+                    <div class="col-6"><label class="small fw-bold">From</label><input type="date" id="hist-start-date" class="form-control form-control-sm" onchange="renderHistory()"></div>
+                    <div class="col-6"><label class="small fw-bold">To</label><input type="date" id="hist-end-date" class="form-control form-control-sm" onchange="renderHistory()"></div>
+                </div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold m-0">Sales Records</h6>
+                <button class="btn btn-sm btn-dark rounded-pill px-3" onclick="exportSales()">Export (CSV)</button>
+            </div>
+            <div id="history-container"></div>
+        </section>
+    </main>
+
+    <div class="modal fade" id="quickAddModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-fullscreen-sm-down">
+            <div class="modal-content">
+                <div class="modal-header fw-bold bg-light">Select Items<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body p-0"><select id="cart-p-select" class="form-select border-0 rounded-0" size="15" style="height: 100%;" multiple></select></div>
+                <div class="modal-footer p-2"><button class="btn btn-primary w-100 fw-bold py-3" onclick="addSelectedToCart()" data-bs-dismiss="modal">ADD SELECTED TO CART</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <script>
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCz9l8KdznUDm-Wee5cz0vDQs0qTXtrt08",
+            authDomain: "tison-shop.firebaseapp.com",
+            databaseURL: "https://tison-shop-default-rtdb.asia-southeast1.firebasedatabase.app", 
+            projectId: "tison-shop",
+            storageBucket: "tison-shop.firebasestorage.app",
+            messagingSenderId: "421018482627",
+            appId: "1:421018482627:web:890657778dc5bdb4556f76"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const rdb = firebase.database();
+
+        // --- GLOBAL VARIABLES ---
+        let cart = [];
+        let html5QrCode;
+        let inventoryData = {};
+        let visibilityState = { 'dash-lifetime': false, 'dash-profit': false };
+        let isEditMode = false;
+        let isStaffMode = false;
+        let currentUser = "Admin";
+        let currentCartView = 'grid'; 
+        const ADMIN_PIN = "336336"; 
+
+        // --- OFFLINE SYNC LOGIC (IndexedDB) ---
+        const dbName = "TisonOfflineDB";
+        let db;
+        let isSyncing = false;
+
+        const request = indexedDB.open(dbName, 1);
+        request.onupgradeneeded = (e) => {
+            db = e.target.result;
+            if (!db.objectStoreNames.contains("pendingSales")) db.createObjectStore("pendingSales", { autoIncrement: true });
+        };
+        request.onsuccess = (e) => { db = e.target.result; syncOfflineData(); };
+
+        function saveSaleOffline(sale) {
+            const transaction = db.transaction(["pendingSales"], "readwrite");
+            const store = transaction.objectStore("pendingSales");
+            store.add(sale);
+            transaction.oncomplete = () => { syncOfflineData(); };
+        }
+
+        function syncOfflineData() {
+            if (!navigator.onLine || isSyncing) return;
+            isSyncing = true;
+
+            const transaction = db.transaction(["pendingSales"], "readwrite");
+            const store = transaction.objectStore("pendingSales");
+            const cursorReq = store.openCursor();
+
+            cursorReq.onsuccess = (e) => {
+                const cursor = e.target.result;
+                if (cursor) {
+                    const sale = cursor.value;
+                    const key = cursor.key;
+
+                    rdb.ref('sales').push(sale).then(() => {
+                        sale.products.forEach(i => {
+                            if(inventoryData[i.barcode]) {
+                                rdb.ref('inventory/' + i.barcode + '/stock').set(inventoryData[i.barcode].stock - i.qty);
+                            }
+                        });
+                        const delReq = db.transaction(["pendingSales"], "readwrite").objectStore("pendingSales").delete(key);
+                        delReq.onsuccess = () => {
+                            isSyncing = false;
+                            syncOfflineData(); 
+                        };
+                    }).catch(err => {
+                        console.error("Sync failed", err);
+                        isSyncing = false;
+                    });
+                } else {
+                    isSyncing = false;
+                }
+            };
+            cursorReq.onerror = () => { isSyncing = false; };
+        }
+
+        window.addEventListener('online', syncOfflineData);
+
+        // --- CORE REALTIME LISTENER ---
+        rdb.ref('.info/connected').on('value', snap => {
+            const isConnected = snap.val();
+            document.getElementById('status-icon').style.color = isConnected ? "#2ecc71" : "#e74c3c";
+            if(isConnected) syncOfflineData();
+        });
+
+        rdb.ref('inventory').on('value', snapshot => {
+            inventoryData = snapshot.val() || {};
+            updateDashboard();
+            renderInventory();
+            populateSelect();
+        });
+
+        // --- UI NAVIGATION & MODES ---
+        function setCartView(view) {
+            currentCartView = view;
+            const btnList = document.getElementById('btn-list');
+            const btnGrid = document.getElementById('btn-grid');
+            if(btnList) btnList.classList.toggle('active', view === 'list');
+            if(btnGrid) btnGrid.classList.toggle('active', view === 'grid');
+            updateCartUI();
+        }
+
+        function toggleVisibility(id) {
+            visibilityState[id] = !visibilityState[id];
+            const el = document.getElementById(id);
+            const val = el.getAttribute('data-value');
+            const eye = document.getElementById('eye-' + id);
+            el.innerText = visibilityState[id] ? `৳${val}` : `৳****`;
+            eye.className = visibilityState[id] ? "fas fa-eye small text-primary" : "fas fa-eye-slash small text-muted";
+        }
+
+        function toggleStaffMode() {
+            if (!isStaffMode) {
+                const pin = prompt("Enter Admin PIN:");
+                if (pin === ADMIN_PIN) {
+                    const name = prompt("Staff Name:");
+                    if (name) { isStaffMode = true; currentUser = name; applyUserMode(); }
+                } else alert("Wrong PIN!");
+            } else {
+                const pin = prompt("Enter Admin PIN:");
+                if (pin === ADMIN_PIN) { isStaffMode = false; currentUser = "Admin"; applyUserMode(); }
+            }
+        }
+
+        function applyUserMode() {
+            const adminElements = document.querySelectorAll('.admin-only');
+            const userBadge = document.getElementById('user-display');
+            const btn = document.getElementById('staff-toggle-btn');
+            
+            if (isStaffMode) {
+                adminElements.forEach(el => el.style.display = 'none');
+                userBadge.innerText = "Staff: " + currentUser; userBadge.classList.remove('d-none');
+                btn.innerText = "Exit Staff Mode"; btn.classList.replace('btn-dark', 'btn-danger');
+                showPage('full-cart');
+            } else {
+                adminElements.forEach(el => el.style.display = 'block');
+                userBadge.classList.add('d-none');
+                btn.innerText = "Switch to Staff Mode"; btn.classList.replace('btn-danger', 'btn-dark');
+            }
+            renderInventory(); 
+        }
+
+        function showPage(id) {
+            if (isStaffMode && (id === 'dashboard' || id === 'sales-history' || id === 'add-product')) return;
+            document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active-section'));
+            document.getElementById(id).classList.add('active-section');
+            window.scrollTo({top: 0, behavior: 'smooth'});
+            const sidebar = document.getElementById('sidebarMenu');
+            const bsOffcanvas = bootstrap.Offcanvas.getInstance(sidebar);
+            if(bsOffcanvas) bsOffcanvas.hide();
+            if (id === 'sales-history') renderHistory();
+            if (id === 'add-product' && !isEditMode) generateBarcode();
+        }
+
+        // --- PRODUCT MANAGEMENT ---
+        function generateBarcode() {
+            if(!isEditMode) {
+                const randomBC = Math.floor(10000 + Math.random() * 90000);
+                document.getElementById('p-barcode').value = randomBC;
+            }
+        }
+
+        function calculateSellingPrice(buyVal) {
+            const sellInput = document.getElementById('p-sell');
+            if(buyVal) { sellInput.value = Math.round(Number(buyVal) * 1.45); }
+        }
+
+        function saveToCloud() {
+            const bc = document.getElementById('p-barcode').value;
+            const file = document.getElementById('p-image').files[0];
+            if(!bc) return alert("Barcode error!");
+            const upload = (imgData = "") => {
+                const data = {
+                    name: document.getElementById('p-name').value, variation: document.getElementById('p-variation').value,
+                    barcode: bc, buy: Number(document.getElementById('p-buy').value), sell: Number(document.getElementById('p-sell').value),
+                    stock: Number(document.getElementById('p-qty').value), image: imgData || (inventoryData[bc]?.image || "")
+                };
+                rdb.ref('inventory/' + bc).set(data).then(() => { alert("Product Saved!"); resetAddProductForm(); showPage('inventory'); });
+            };
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => upload(e.target.result);
+                reader.readAsDataURL(file);
+            } else upload();
+        }
+
+        function editProduct(bc) {
+            const p = inventoryData[bc]; isEditMode = true;
+            document.getElementById('p-save-btn').innerText = "UPDATE PRODUCT";
+            document.getElementById('p-name').value = p.name; document.getElementById('p-barcode').value = p.barcode;
+            document.getElementById('p-buy').value = p.buy; document.getElementById('p-sell').value = p.sell;
+            document.getElementById('p-qty').value = p.stock; 
+            document.getElementById('p-variation').value = p.variation || '';
+            showPage('add-product');
+        }
+
+        function deleteProduct(bc) { if(confirm("Delete this product?")) rdb.ref('inventory/' + bc).remove(); }
+
+        function resetAddProductForm() {
+            isEditMode = false; document.getElementById('p-save-btn').innerText = "SAVE PRODUCT";
+            ['p-name', 'p-barcode', 'p-buy', 'p-sell', 'p-qty', 'p-variation'].forEach(id => {
+                const el = document.getElementById(id);
+                if(el) el.value = "";
+            });
+            generateBarcode();
+        }
+
+        // --- SCANNER & CART LOGIC ---
+        function openScanner() {
+            showPage('full-cart');
+            document.getElementById('scanner-container').style.display = 'block';
+            if (!html5QrCode) { html5QrCode = new Html5Qrcode("reader"); }
+            const config = { fps: 30, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 };
+            html5QrCode.start({ facingMode: "environment" }, config, (barcode) => {
+                if(inventoryData[barcode]) { 
+                    addToCart(barcode); 
+                    if (navigator.vibrate) navigator.vibrate(100);
+                    closeScanner(); 
+                }
+            }).catch(err => { alert("Camera error: " + err); });
+        }
+
+        function closeScanner() {
+            if (html5QrCode && html5QrCode.isScanning) {
+                html5QrCode.stop().then(() => { document.getElementById('scanner-container').style.display = 'none'; });
+            } else { document.getElementById('scanner-container').style.display = 'none'; }
+        }
+
+        function populateSelect() {
+            const select = document.getElementById('cart-p-select');
+            if(!select) return;
+            select.innerHTML = Object.values(inventoryData)
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map(p => `<option value="${p.barcode}">${p.name} - ৳${p.sell}</option>`).join('');
+        }
+
+        function addSelectedToCart() {
+            const select = document.getElementById('cart-p-select');
+            const selectedOptions = Array.from(select.selectedOptions);
+            if(selectedOptions.length === 0) return;
+            selectedOptions.forEach(option => addToCart(option.value));
+            select.selectedIndex = -1;
+        }
+
+        function addToCart(bc) {
+            const p = inventoryData[bc];
+            const ex = cart.find(i => i.barcode === bc);
+            if (ex) ex.qty++; else cart.push({ ...p, qty: 1, tempPrice: p.sell, buyPrice: p.buy });
+            updateCartUI();
+        }
+
+        // Qty adjust logic
+        function changeQty(idx, delta) {
+            if (cart[idx]) {
+                const newQty = cart[idx].qty + delta;
+                if (newQty > 0) {
+                    cart[idx].qty = newQty;
+                } else if (newQty === 0) {
+                    if (confirm("Remove this item?")) cart.splice(idx, 1);
+                }
+                updateCartUI();
+            }
+        }
+
+        function updateCartUI() {
+            const countEl = document.getElementById('cart-count');
+            if(countEl) countEl.innerText = cart.length;
+            const list = document.getElementById('cart-items-list');
+            if(!list) return;
+            if(cart.length === 0) { list.innerHTML = "<p class='text-center py-4'>Cart is Empty</p>"; return; }
+            
+            list.className = currentCartView === 'grid' ? 'grid-view' : '';
+
+            list.innerHTML = cart.map((item, idx) => {
+                const img = item.image || 'https://via.placeholder.com/50';
+                
+                // Qty Control Template
+                const qtyControls = `
+                    <div class="input-group input-group-sm mb-1 mt-1">
+                        <button class="qty-btn" onclick="changeQty(${idx}, -1)">-</button>
+                        <input type="number" class="form-control text-center p-1" value="${item.qty}" onchange="cart[${idx}].qty=Number(this.value);updateCartUI()">
+                        <button class="qty-btn" onclick="changeQty(${idx}, 1)">+</button>
+                    </div>`;
+
+                if (currentCartView === 'grid') {
+                    return `
+                        <div class="cart-item-card shadow-sm">
+                            <button class="btn btn-sm text-danger position-absolute top-0 end-0" onclick="cart.splice(${idx},1);updateCartUI()"><i class="fas fa-times"></i></button>
+                            <img src="${img}" class="p-img-circle">
+                            <div class="small fw-bold text-truncate mb-1 px-1">${item.name}</div>
+                            <div class="px-2">
+                                <div class="input-group input-group-sm mb-1">
+                                    <span class="input-group-text p-1">৳</span>
+                                    <input type="number" class="form-control p-1" value="${item.tempPrice}" onchange="cart[${idx}].tempPrice=Number(this.value);updateCartUI()">
+                                </div>
+                                ${qtyControls}
+                                <div class="small fw-bold mt-1 text-primary">৳${item.tempPrice * item.qty}</div>
+                            </div>
+                        </div>`;
+                } else {
+                    return `
+                        <div class="cart-item-card shadow-sm">
+                            <div class="d-flex align-items-center mb-2">
+                                <img src="${img}" class="p-img-circle">
+                                <div class="flex-grow-1 small fw-bold">${item.name}</div>
+                                <button class="btn btn-sm text-danger" onclick="cart.splice(${idx},1);updateCartUI()"><i class="fas fa-trash"></i></button>
+                            </div>
+                            <div class="d-flex gap-2 align-items-center">
+                                <div class="input-group input-group-sm w-50">
+                                    <span class="input-group-text">৳</span>
+                                    <input type="number" class="form-control" value="${item.tempPrice}" onchange="cart[${idx}].tempPrice=Number(this.value);updateCartUI()">
+                                </div>
+                                <div class="d-flex align-items-center border rounded">
+                                    <button class="qty-btn border-0" onclick="changeQty(${idx}, -1)">-</button>
+                                    <input type="number" class="form-control form-control-sm border-0 text-center" style="width:40px" value="${item.qty}" onchange="cart[${idx}].qty=Number(this.value);updateCartUI()">
+                                    <button class="qty-btn border-0" onclick="changeQty(${idx}, 1)">+</button>
+                                </div>
+                                <b class="small text-nowrap ms-auto">৳${item.tempPrice * item.qty}</b>
+                            </div>
+                        </div>`;
+                }
+            }).join('');
+                
+            const sub = cart.reduce((s, i) => s + (i.tempPrice * i.qty), 0);
+            const disc = Number(document.getElementById('cart-discount').value) || 0;
+            const total = sub - disc;
+            const rec = Number(document.getElementById('received-amt').value) || 0;
+            
+            document.getElementById('cart-subtotal').innerText = `৳${sub}`;
+            document.getElementById('cart-total').innerText = `৳${total}`;
+            document.getElementById('change-amt').innerText = `৳${rec > total ? rec - total : 0}`;
+        }
+
+        function finalizeSale() {
+            if (cart.length === 0) return;
+            const total = Number(document.getElementById('cart-total').innerText.replace('৳',''));
+            const sale = {
+                products: cart.map(i => ({ barcode: i.barcode, name: i.name, variation: i.variation || '', qty: i.qty, price: i.tempPrice, buyPrice: i.buyPrice || 0, img: i.image || "" })),
+                total: total, date: new Date().toLocaleDateString('en-GB'), time: new Date().toLocaleTimeString(), soldBy: currentUser 
+            };
+
+            if (navigator.onLine) {
+                rdb.ref('sales').push(sale).then(() => {
+                    cart.forEach(i => {
+                        if(inventoryData[i.barcode]) { rdb.ref('inventory/' + i.barcode + '/stock').set(inventoryData[i.barcode].stock - i.qty); }
+                    });
+                    alert("Sale Completed!"); cart = []; updateCartUI(); showPage('dashboard');
+                });
+            } else {
+                saveSaleOffline(sale);
+                cart.forEach(i => { if(inventoryData[i.barcode]) inventoryData[i.barcode].stock -= i.qty; });
+                alert("Offline: Sale saved locally.");
+                cart = []; updateCartUI(); renderInventory(); showPage('dashboard');
+            }
+        }
+
+        // --- DASHBOARD & REPORTS ---
+        function updateDashboard() {
+            const today = new Date().toLocaleDateString('en-GB');
+            const startStr = document.getElementById('dash-start-date').value;
+            const endStr = document.getElementById('dash-end-date').value;
+            
+            let lowCount = 0; let alertsHtml = "";
+            Object.values(inventoryData).forEach(p => {
+                if (p.stock <= 2) { 
+                    lowCount++; 
+                    alertsHtml += `<div class="low-stock-alert"><div class="d-flex align-items-center"><img src="${p.image || 'https://via.placeholder.com/50'}" class="p-img-circle" style="width:40px; height:40px;"><div><b>${p.name}</b><br><small>${p.variation || 'No variation'}</small></div></div><div class="stock-badge">${p.stock}</div></div>`; 
+                }
+            });
+            document.getElementById('dash-low').innerText = lowCount;
+            document.getElementById('stock-alert-list').innerHTML = alertsHtml || "<p class='text-center text-muted'>Stock is good</p>";
+            
+            rdb.ref('sales').once('value', snap => {
+                let todayS = 0, lifeS = 0, lifeP = 0;
+                snap.forEach(s => {
+                    const sale = s.val();
+                    let saleTotal = Number(sale.total || 0);
+                    let saleCost = 0;
+                    if(sale.products) sale.products.forEach(p => saleCost += (Number(p.buyPrice || 0) * Number(p.qty)));
+                    let includeInFilteredStats = true;
+                    if (startStr || endStr) {
+                        const saleDateObj = new Date(sale.date.split('/').reverse().join('-'));
+                        if (startStr && saleDateObj < new Date(startStr)) includeInFilteredStats = false;
+                        if (endStr && saleDateObj > new Date(endStr)) includeInFilteredStats = false;
+                    }
+                    if (includeInFilteredStats) { lifeS += saleTotal; lifeP += (saleTotal - saleCost); }
+                    if(sale.date === today) todayS += saleTotal;
+                });
+
+                document.getElementById('dash-sales').innerText = `৳${Math.round(todayS)}`;
+                const upd = (id, v) => {
+                    const el = document.getElementById(id);
+                    if(el) {
+                        el.setAttribute('data-value', Math.round(v));
+                        el.innerText = visibilityState[id] ? `৳${Math.round(v)}` : `৳****`;
+                    }
+                };
+                upd('dash-lifetime', lifeS); upd('dash-profit', lifeP);
+            });
+        }
+
+        function renderInventory(search = "") {
+            const list = Object.values(inventoryData).filter(p => p.name.toLowerCase().includes(search.toLowerCase()));
+            let stockVal = 0; 
+            Object.values(inventoryData).forEach(p => stockVal += (Number(p.buy || 0) * Number(p.stock || 0)));
+            document.getElementById('total-stock-value').innerText = `৳${Math.round(stockVal)}`;
+            document.getElementById('inv-container').innerHTML = list.map(p => `
+                <div class="card p-2 mb-2 d-flex flex-row align-items-center shadow-sm">
+                    <img src="${p.image || 'https://via.placeholder.com/50'}" class="p-img-circle">
+                    <div class="flex-grow-1"><b>${p.name}</b><br><small>Stock: ${p.stock} | Sell: ৳${p.sell}</small></div>
+                    <div class="${isStaffMode ? 'd-none' : 'd-block'}">
+                        <button class="btn btn-sm btn-outline-primary" onclick="editProduct('${p.barcode}')"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteProduct('${p.barcode}')"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>`).join('');
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('history-container');
+            const start = document.getElementById('hist-start-date').value;
+            const end = document.getElementById('hist-end-date').value;
+            rdb.ref('sales').once('value', snap => {
+                let html = "";
+                snap.forEach(s => {
+                    const sale = s.val();
+                    const key = s.key;
+                    let include = true;
+                    if (start || end) {
+                        const saleDate = new Date(sale.date.split('/').reverse().join('-'));
+                        if (start && saleDate < new Date(start)) include = false;
+                        if (end && saleDate > new Date(end)) include = false;
+                    }
+                    if (include) {
+                        let productDetails = "";
+                        if (sale.products) {
+                            productDetails = `<div class="mt-2 border-top pt-2">`;
+                            sale.products.forEach(p => {
+                                const pImg = p.img || 'https://via.placeholder.com/40';
+                                productDetails += `
+                                    <div class="d-flex align-items-center mb-1">
+                                        <img src="${pImg}" class="rounded-circle me-2" style="width:30px; height:30px; object-fit:cover;">
+                                        <div class="small flex-grow-1">
+                                            <span>${p.name}</span> <br>
+                                            <span class="text-muted">${p.qty} x ৳${p.price}</span>
+                                        </div>
+                                        <div class="small fw-bold">৳${p.qty * p.price}</div>
+                                    </div>`;
+                            });
+                            productDetails += `</div>`;
+                        }
+
+                        html = `
+                        <div class="card p-3 mb-2 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <b class="text-primary h5">৳${sale.total}</b>
+                                    <br><small class="text-muted">${sale.soldBy || 'Admin'}</small>
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted d-block">${sale.date}</small>
+                                    <small class="text-muted">${sale.time}</small>
+                                    <div class="mt-2">
+                                        <button class="btn btn-sm btn-outline-primary" onclick="modifySale('${key}')"><i class="fas fa-edit"></i></button>
+                                        <button class="btn btn-sm btn-outline-danger" onclick="deleteSale('${key}')"><i class="fas fa-trash"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+                            ${productDetails}
+                        </div>` + html;
+                    }
+                });
+                container.innerHTML = html || "<p class='text-center py-4'>No Records Found</p>";
+            });
+        }
+
+        // --- SALES HISTORY EDIT/DELETE LOGIC ---
+        function deleteSale(key) {
+            if (!confirm("Are you sure you want to delete this sale? This will revert the stock.")) return;
+            
+            rdb.ref('sales/' + key).once('value', snap => {
+                const sale = snap.val();
+                if (sale && sale.products) {
+                    // Revert stock
+                    sale.products.forEach(p => {
+                        const currentStock = inventoryData[p.barcode]?.stock || 0;
+                        rdb.ref('inventory/' + p.barcode + '/stock').set(currentStock + p.qty);
+                    });
+                }
+                // Delete sale record
+                rdb.ref('sales/' + key).remove().then(() => {
+                    alert("Sale record deleted and stock updated.");
+                    renderHistory();
+                });
+            });
+        }
+
+        function modifySale(key) {
+            if (!confirm("This will delete the current record and move items back to cart for editing. Continue?")) return;
+            
+            rdb.ref('sales/' + key).once('value', snap => {
+                const sale = snap.val();
+                if (sale && sale.products) {
+                    // Revert stock first
+                    sale.products.forEach(p => {
+                        const currentStock = inventoryData[p.barcode]?.stock || 0;
+                        rdb.ref('inventory/' + p.barcode + '/stock').set(currentStock + p.qty);
+                    });
+
+                    // Move to cart
+                    cart = sale.products.map(p => ({
+                        barcode: p.barcode,
+                        name: p.name,
+                        variation: p.variation,
+                        qty: p.qty,
+                        tempPrice: p.price,
+                        buyPrice: p.buyPrice || 0,
+                        image: p.img || ""
+                    }));
+
+                    // Remove old record
+                    rdb.ref('sales/' + key).remove().then(() => {
+                        updateCartUI();
+                        showPage('full-cart');
+                        alert("Items moved to cart. You can now edit and re-confirm.");
+                    });
+                }
+            });
+        }
+
+        // --- IMPORT/EXPORT ---
+        function importFromExcel(input) {
+            const file = input.files[0];
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                json.forEach(row => {
+                    const wPrice = Number(row["Wholesale Price"] || 0);
+                    const product = { 
+                        barcode: String(Math.floor(100000 + Math.random() * 900000)), 
+                        name: String(row["Product"] || "Unknown"), 
+                        buy: wPrice, sell: Math.round(wPrice * 1.45), 
+                        stock: Number(row["Current Stock"] || 0), image: "" 
+                    };
+                    if(wPrice > 0) rdb.ref('inventory/' + product.barcode).set(product);
+                });
+                alert("Imported successfully!");
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function exportSales() {
+            rdb.ref('sales').once('value', snap => {
+                let csv = "Date,Time,Sold By,Product,Qty,Total\n";
+                snap.forEach(s => {
+                    const sale = s.val();
+                    if(sale.products) sale.products.forEach(p => {
+                        csv += `${sale.date},${sale.time},${sale.soldBy},${p.name},${p.qty},${p.qty * p.price}\n`;
+                    });
+                });
+                downloadCSV(csv, "Sales.csv");
+            });
+        }
+
+        function downloadCSV(csv, filename) {
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => setCartView('grid'));
+    </script>
+</body>
+</html>
